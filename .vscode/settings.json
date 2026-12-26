@@ -1,0 +1,8 @@
+{
+  "python.defaultInterpreterPath": "C:\\Users\\Divya Rajaram\\AppData\\Local\\Programs\\Python\\Python314\\python.exe",
+  "python.terminal.activateEnvironment": false,
+  "livePreview.defaultPreviewPath": "/dashboard.html",
+  "files.exclude": {
+    "**/__pycache__": true
+  }
+}

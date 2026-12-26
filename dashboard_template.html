@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Analyser — Top 20 S&P 500 Prediction Dashboard</title>
+  <!-- Bundled offline Tailwind Play CDN so the dashboard works with no external network -->
+  <script src="tailwind.local.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .canvas-container { position: relative; width: 100%; height: 460px; }
+    @media (max-width: 640px) { .canvas-container { height: 360px; } }
+    canvas#mainCanvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .focus-btn { background: #f1f5f9; border-color: #e2e8f0; color: #475569; }
+    .focus-btn:hover { background: #e2e8f0; }
+    .focus-btn.active { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+    .series-toggle { background: #fff; border-color: #e2e8f0; color: #334155; }
+    .series-toggle.off { opacity: 0.45; }
+    .overlay-toggle { background: #fff; border-color: #e2e8f0; color: #334155; }
+    .overlay-toggle.active { background: #eef2ff; border-color: #a5b4fc; color: #4338ca; }
+    .ticker-btn { background: #f8fafc; border-color: #e2e8f0; color: #475569; }
+    .ticker-btn:hover { background: #e2e8f0; }
+    .ticker-btn.active { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+    @media (prefers-color-scheme: dark) {
+      .focus-btn { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+      .focus-btn:hover { background: #334155; }
+      .focus-btn.active { background: #6366f1; border-color: #6366f1; color: #fff; }
+      .series-toggle, .overlay-toggle { background: #0f172a; border-color: #334155; color: #cbd5e1; }
+      .overlay-toggle.active { background: #312e81; border-color: #6366f1; color: #e0e7ff; }
+      .ticker-btn { background: #0f172a; border-color: #334155; color: #cbd5e1; }
+      .ticker-btn:hover { background: #1e293b; }
+      .ticker-btn.active { background: #6366f1; border-color: #6366f1; color: #fff; }
+    }
+    .corr-cell { transition: transform 0.12s ease; }
+    .corr-cell:hover { transform: scale(1.06); }
+    .sort-btn { cursor: pointer; user-select: none; }
+    .sort-btn:hover { color: #4f46e5; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased selection:bg-indigo-500/20">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
+    <!-- Top Header -->
+    <header class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+          <span>Stage 1 • Quantitative</span>
+          <span>•</span>
+          <span id="headerAsOf">Top 20 S&P 500</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+          Stock Analyser — Prediction Dashboard
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          Fixed top-20 snapshot with <strong class="font-semibold text-slate-800 dark:text-slate-200">10 custom market-derived metrics</strong>,
+          per-stock calibrated predictions, and walk-forward confidence bands across horizons from <strong class="font-semibold text-slate-800 dark:text-slate-200">2h to 20d</strong>.
+        </p>
+      </div>
+
+      <!-- Horizon + Quick Focus Buttons -->
+      <div class="flex flex-col items-start lg:items-end gap-2">
+        <div id="horizonButtons" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Prediction horizon">
+          <!-- Populated via JS -->
+        </div>
+        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Quick Focus Presets">
+          <button id="btnAll" type="button" onclick="setFocusMode('all')" class="focus-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer">All Stocks</button>
+          <button id="btnTop5" type="button" onclick="setFocusMode('top5')" class="focus-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer">Top 5 Gainers</button>
+          <button id="btnBullish" type="button" onclick="setFocusMode('bullish')" class="focus-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer">Bullish</button>
+          <button id="btnBearish" type="button" onclick="setFocusMode('bearish')" class="focus-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer">Bearish</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Ticker Selector Strip -->
+    <section class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
+          <span>Click or tap a ticker to inspect:</span>
+          <span id="activeFocusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200">All Stocks</span>
+        </div>
+        <div id="tickerButtonsContainer" class="flex flex-wrap gap-1.5 sm:gap-2">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Chart + Controls Grid -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- Main Graph Card -->
+      <section class="xl:col-span-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 id="chartTitle" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+              Predicted Return (%) &amp; Confidence Bands Across Top 20
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Hover or tap any ticker for exact prices, return, band, and top metric drivers.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span class="inline-block w-3 h-3 rounded-full bg-[#2563eb]"></span> Predicted %
+            <span class="inline-block w-3 h-0.5 border-t-2 border-dashed border-purple-600 ml-1"></span> 80% Band
+          </div>
+        </div>
+
+        <!-- Series & Overlay Toggles -->
+        <div class="flex flex-wrap items-center gap-2 pt-1 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <button type="button" id="toggle-pred" onclick="toggleSeries('pred')" class="series-toggle inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            <span class="w-3 h-3 rounded-full bg-[#2563eb] shrink-0"></span><span>Predicted Return %</span>
+          </button>
+          <button type="button" id="toggle-upper" onclick="toggleSeries('upper')" class="series-toggle inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            <span class="w-3 h-3 rounded-full bg-[#059669] shrink-0"></span><span>Band Upper %</span>
+          </button>
+          <button type="button" id="toggle-lower" onclick="toggleSeries('lower')" class="series-toggle inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            <span class="w-3 h-3 rounded-full bg-[#dc2626] shrink-0"></span><span>Band Lower %</span>
+          </button>
+          <button type="button" id="toggle-day" onclick="toggleSeries('day')" class="series-toggle inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            <span class="w-3 h-3 rounded-full bg-[#f97316] shrink-0"></span><span>Day Change %</span>
+          </button>
+
+          <span class="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:inline-block"></span>
+
+          <button type="button" id="toggle-bands" onclick="toggleOverlay('bands')" class="overlay-toggle inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">Confidence Bands</button>
+          <button type="button" id="toggle-labels" onclick="toggleOverlay('labels')" class="overlay-toggle inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">Band Width Labels</button>
+        </div>
+
+        <!-- Canvas Wrapper with Live Hover/Selected Tooltip -->
+        <div class="canvas-container rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800/80 overflow-hidden">
+          <canvas id="mainCanvas"></canvas>
+          <div id="chartTooltip" class="pointer-events-none hidden absolute z-20 max-w-xs rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs p-3 shadow-xl border border-slate-700/80 backdrop-blur-sm transition-opacity duration-100"></div>
+        </div>
+
+        <!-- Summary Footer -->
+        <div id="summaryBar" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs bg-slate-50 dark:bg-slate-950/50 border border-slate-200/60 dark:border-slate-800 rounded-xl p-3">
+          <!-- Populated via JS -->
+        </div>
+      </section>
+
+      <!-- Right Column: Focus Comparison & Ticker Inspector -->
+      <aside class="xl:col-span-4 space-y-6">
+        <section class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+              Focus Comparison: <span id="focusTopTicker" class="text-emerald-600 dark:text-emerald-400">—</span> vs <span id="focusLowTicker" class="text-rose-600 dark:text-rose-400">—</span>
+            </h2>
+            <span id="focusHorizonTag" class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">5d</span>
+          </div>
+          <p id="focusDescription" class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed"></p>
+          <div id="focusCards" class="grid grid-cols-2 gap-3"></div>
+        </section>
+
+        <section id="inspectorCard" class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              Ticker Inspector: <span id="inspectorTicker" class="text-indigo-600 dark:text-indigo-400">—</span>
+            </h3>
+            <span id="inspectorRank" class="text-xs font-medium text-slate-500 dark:text-slate-400"></span>
+          </div>
+          <div id="inspectorMetrics" class="space-y-2 text-xs sm:text-sm"></div>
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Top Model Drivers</div>
+            <div id="inspectorDrivers" class="space-y-1.5"></div>
+          </div>
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">10 Latest Metric Values</div>
+            <div id="inspectorAllMetrics" class="space-y-1.5"></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- Bottom Analytics Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">10×10 Pearson Correlation Matrix (r)</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Co-movement of the latest 10 metric values across the 20 stocks. Positive = metrics move together; negative = inverse.
+          </p>
+        </div>
+        <div class="table-wrap">
+          <table id="correlationMatrixTable" class="w-full text-xs border-collapse"></table>
+        </div>
+      </section>
+
+      <section class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Per-Stock Driver Attribution Summary</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Average absolute contribution of each metric to the predicted return across all 20 individually calibrated models.
+          </p>
+        </div>
+        <div class="table-wrap">
+          <table id="driverSummaryTable" class="w-full text-xs sm:text-sm border-collapse"></table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Full Dataset Table -->
+    <section class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Complete Stock-by-Stock Predictions</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Click any row to focus that ticker on the chart and inspect all 10 metrics. Click a column header to sort.
+          </p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="fullDatasetTable" class="w-full text-xs sm:text-sm border-collapse"></table>
+      </div>
+    </section>
+
+    <footer class="text-center text-[11px] text-slate-500 dark:text-slate-400 pb-4">
+      Analytical tool only — not financial advice. Data generated from <code class="font-mono">data/reports/report_*.csv</code> via <code class="font-mono">python -m src.dashboard</code>.
+    </footer>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * Stock Analyser Dashboard — Embedded Dataset & Interactive State
+     * =========================================================================
+     */
+    const DATA = __DASHBOARD_DATA__;
+    const METRICS = DATA.meta.metric_columns;
+    const LABELS = DATA.meta.metric_labels;
+    const SHORT = DATA.meta.metric_short;
+    const STOCKS = DATA.stocks;
+
+    const SERIES_CONFIG = [
+      { key: 'pred', label: 'Predicted Return %', shortLabel: 'Pred %', color: '#2563eb', dash: [] },
+      { key: 'upper', label: 'Band Upper %', shortLabel: 'Upper %', color: '#059669', dash: [6, 4] },
+      { key: 'lower', label: 'Band Lower %', shortLabel: 'Lower %', color: '#dc2626', dash: [6, 4] },
+      { key: 'day', label: 'Day Change %', shortLabel: 'Day %', color: '#f97316', dash: [] },
+    ];
+
+    const state = {
+      horizon: DATA.meta.default_horizon,
+      focusMode: 'all',       // 'all' | 'top5' | 'bullish' | 'bearish'
+      selectedTicker: STOCKS.length ? STOCKS[0].ticker : null,
+      hoveredTicker: null,
+      visibleSeries: { pred: true, upper: true, lower: true, day: false },
+      showBands: true,
+      showLabels: true,
+      sortKey: 'rank',
+      sortDir: 1,
+      pointHitboxes: [],
+    };
+
+    const fmt = (v, d = 2) => (v === null || v === undefined || !isFinite(v)) ? '—' : Number(v).toFixed(d);
+    const signed = (v, d = 2) => (v === null || v === undefined || !isFinite(v)) ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(d);
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function predictionFor(stock, horizon = state.horizon) {
+      return stock.horizons[horizon] || stock.horizons[Object.keys(stock.horizons)[0]] || {};
+    }
+
+    function rgba(hex, alpha) {
+      const h = hex.replace('#', '');
+      const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    /**
+     * =========================================================================
+     * Statistical Helpers
+     * =========================================================================
+     */
+    function pearsonCorrelation(xs, ys) {
+      const n = xs.length;
+      if (n !== ys.length || n === 0) return 0;
+      const meanX = xs.reduce((a, v) => a + v, 0) / n;
+      const meanY = ys.reduce((a, v) => a + v, 0) / n;
+      let num = 0, denX = 0, denY = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = xs[i] - meanX, dy = ys[i] - meanY;
+        num += dx * dy; denX += dx * dx; denY += dy * dy;
+      }
+      const denom = Math.sqrt(denX * denY);
+      return denom === 0 ? 0 : num / denom;
+    }
+
+    function correlationMatrix() {
+      return METRICS.map((colA) =>
+        METRICS.map((colB) => {
+          const xs = STOCKS.map((s) => (predictionFor(s).metrics || {})[colA]).filter((v) => typeof v === 'number');
+          const ys = STOCKS.map((s) => (predictionFor(s).metrics || {})[colB]).filter((v) => typeof v === 'number');
+          return pearsonCorrelation(xs, ys);
+        })
+      );
+    }
+
+    function driverSummary() {
+      return METRICS.map((metric) => {
+        let totalAbs = 0, positive = 0, negative = 0, count = 0;
+        STOCKS.forEach((s) => {
+          const p = predictionFor(s);
+          (p.drivers || []).forEach((d) => {
+            if (d.metric !== metric) return;
+            totalAbs += Math.abs(d.contribution);
+            if (d.contribution > 0) positive++; else negative++;
+            count++;
+          });
+        });
+        return {
+          metric, label: LABELS[metric],
+          meanAbs: count ? totalAbs / count : 0,
+          positive, negative, count,
+        };
+      }).sort((a, b) => b.meanAbs - a.meanAbs);
+    }
+
+    function visibleStocks() {
+      const withPred = STOCKS.map((s) => ({ stock: s, p: predictionFor(s) }));
+      if (state.focusMode === 'top5') {
+        return withPred.filter((x) => x.p.predicted_return_pct !== undefined)
+          .sort((a, b) => b.p.predicted_return_pct - a.p.predicted_return_pct).slice(0, 5);
+      }
+      if (state.focusMode === 'bullish') return withPred.filter((x) => (x.p.predicted_return_pct || 0) > 0);
+      if (state.focusMode === 'bearish') return withPred.filter((x) => (x.p.predicted_return_pct || 0) <= 0);
+      return withPred;
+    }
+
+    /**
+     * =========================================================================
+     * Interactive Canvas Rendering Engine
+     * =========================================================================
+     */
+    function drawChart() {
+      const canvas = document.getElementById('mainCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const width = Math.max(300, rect.width);
+      const height = Math.max(260, rect.height);
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const textColor = isDark ? '#cbd5e1' : '#334155';
+      const mutedText = isDark ? '#94a3b8' : '#64748b';
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.16)';
+      const axisColor = isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(71, 85, 105, 0.35)';
+
+      const padLeft = width < 480 ? 48 : 62;
+      const padRight = width < 480 ? 14 : 24;
+      const padTop = 28;
+      const padBottom = width < 480 ? 62 : 56;
+      const plotW = Math.max(100, width - padLeft - padRight);
+      const plotH = Math.max(100, height - padTop - padBottom);
+
+      const items = visibleStocks();
+      const n = items.length;
+      state.pointHitboxes = [];
+      if (!n) {
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = mutedText;
+        ctx.font = '13px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('No stocks match this focus mode.', width / 2, height / 2);
+        ctx.restore();
+        return;
+      }
+
+      const values = [];
+      items.forEach(({ p }) => {
+        if (state.visibleSeries.pred && p.predicted_return_pct !== undefined) values.push(p.predicted_return_pct);
+        if (state.visibleSeries.upper && p.upper_pct !== undefined) values.push(p.upper_pct);
+        if (state.visibleSeries.lower && p.lower_pct !== undefined) values.push(p.lower_pct);
+        if (state.visibleSeries.day) values.push(Number((p.day_change_pct === undefined ? 0 : p.day_change_pct)));
+        if (state.showBands) {
+          if (p.upper_pct !== undefined) values.push(p.upper_pct);
+          if (p.lower_pct !== undefined) values.push(p.lower_pct);
+        }
+      });
+      let minY = Math.min(...values, -1);
+      let maxY = Math.max(...values, 1);
+      const span = Math.max(2, maxY - minY);
+      minY -= span * 0.10;
+      maxY += span * 0.10;
+
+      const xFor = (idx) => n <= 1 ? padLeft + plotW / 2 : padLeft + (idx / (n - 1)) * plotW;
+      const yFor = (v) => {
+        const c = Math.max(minY, Math.min(maxY, v));
+        return padTop + plotH - ((c - minY) / (maxY - minY)) * plotH;
+      };
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Highlight vertical focus bands for selected / hovered ticker
+      items.forEach(({ stock }, idx) => {
+        const cx = xFor(idx);
+        const colW = n <= 1 ? plotW * 0.6 : plotW / (n - 1);
+        const bandW = Math.min(colW * 0.8, 64);
+        const isHover = state.hoveredTicker === stock.ticker;
+        const isSelected = state.selectedTicker === stock.ticker;
+        if (isHover || isSelected) {
+          ctx.save();
+          ctx.fillStyle = isDark
+            ? (isHover ? 'rgba(99, 102, 241, 0.16)' : 'rgba(99, 102, 241, 0.10)')
+            : (isHover ? 'rgba(79, 70, 229, 0.10)' : 'rgba(79, 70, 229, 0.06)');
+          ctx.fillRect(cx - bandW / 2, padTop, bandW, plotH);
+          ctx.restore();
+        }
+      });
+
+      // Horizontal grid & Y ticks
+      ctx.font = `${width < 480 ? 10 : 11}px Inter, sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      const step = span > 24 ? 5 : span > 10 ? 2 : 1;
+      for (let v = Math.ceil(minY / step) * step; v <= maxY; v += step) {
+        const y = yFor(v);
+        ctx.strokeStyle = gridColor; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(padLeft + plotW, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = mutedText;
+        ctx.fillText(`${v > 0 ? '+' : ''}${v.toFixed(step < 1 ? 1 : 0)}%`, padLeft - 8, y);
+      }
+      // Zero reference line
+      if (minY < 0 && maxY > 0) {
+        const y0 = yFor(0);
+        ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.55)' : 'rgba(71, 85, 105, 0.45)';
+        ctx.lineWidth = 1.4; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(padLeft, y0); ctx.lineTo(padLeft + plotW, y0); ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.translate(14, padTop + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = textColor;
+      ctx.font = `600 ${width < 480 ? 11 : 12}px Inter, sans-serif`;
+      ctx.fillText('Return / Change (%)', 0, 0);
+      ctx.restore();
+
+      // Vertical grid & X tick labels
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      items.forEach(({ stock }, idx) => {
+        const x = xFor(idx);
+        ctx.strokeStyle = gridColor; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+        ctx.beginPath(); ctx.moveTo(x, padTop); ctx.lineTo(x, padTop + plotH); ctx.stroke();
+        ctx.setLineDash([]);
+        const isSelected = state.selectedTicker === stock.ticker;
+        ctx.fillStyle = isSelected ? (isDark ? '#a5b4fc' : '#4338ca') : textColor;
+        ctx.font = `${isSelected ? 700 : 600} ${n > 12 ? 10 : width < 480 ? 10 : 11}px Inter, sans-serif`;
+        if (n > 12 && width < 700) {
+          ctx.save(); ctx.translate(x, padTop + plotH + 8); ctx.rotate(-Math.PI / 4); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+          ctx.fillText(stock.ticker, 0, 0); ctx.restore();
+        } else {
+          ctx.fillText(stock.ticker, x, padTop + plotH + 8);
+        }
+      });
+
+      ctx.fillStyle = textColor;
+      ctx.font = `600 ${width < 480 ? 11 : 12}px Inter, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`Stock Ticker (${state.horizon.toUpperCase()} horizon)`, padLeft + plotW / 2, height - 2);
+
+      ctx.strokeStyle = axisColor; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(padLeft, padTop); ctx.lineTo(padLeft, padTop + plotH); ctx.lineTo(padLeft + plotW, padTop + plotH); ctx.stroke();
+
+      // Confidence band vertical lines (analogous to perpendicular gap lines in the sample)
+      items.forEach(({ p }, idx) => {
+        if (!state.showBands || p.lower_pct === undefined || p.upper_pct === undefined) return;
+        const cx = xFor(idx);
+        const xBand = cx + (n > 12 ? 4 : 7);
+        const yLow = yFor(p.lower_pct), yHigh = yFor(p.upper_pct);
+        ctx.save();
+        ctx.strokeStyle = isDark ? 'rgba(168, 85, 247, 0.65)' : 'rgba(126, 34, 206, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(xBand, yHigh); ctx.lineTo(xBand, yLow); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(xBand - 3.5, yHigh); ctx.lineTo(xBand + 3.5, yHigh);
+        ctx.moveTo(xBand - 3.5, yLow); ctx.lineTo(xBand + 3.5, yLow);
+        ctx.stroke();
+        if (state.showLabels) {
+          const label = `${(p.upper_pct - p.lower_pct).toFixed(0)}%`;
+          ctx.font = '600 9px Inter, sans-serif';
+          const tw = ctx.measureText(label).width + 6;
+          const midY = (yHigh + yLow) / 2;
+          ctx.fillStyle = isDark ? 'rgba(88, 28, 135, 0.92)' : 'rgba(243, 232, 255, 0.95)';
+          ctx.fillRect(xBand - tw / 2, midY - 7, tw, 14);
+          ctx.fillStyle = isDark ? '#e9d5ff' : '#6b21a8';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(label, xBand, midY);
+        }
+        ctx.restore();
+      });
+
+      // Series lines & points
+      SERIES_CONFIG.forEach((cfg) => {
+        if (!state.visibleSeries[cfg.key]) return;
+        ctx.save();
+        ctx.strokeStyle = cfg.color; ctx.lineWidth = 2.2; ctx.setLineDash(cfg.dash);
+        ctx.beginPath();
+        let started = false;
+        items.forEach(({ stock, p }, idx) => {
+          let v;
+          if (cfg.key === 'day') v = p.day_change_pct !== undefined ? p.day_change_pct : stock.day_change_pct;
+          else if (cfg.key === 'pred') v = p.predicted_return_pct;
+          else v = p[cfg.key + '_pct'];
+          if (v === undefined) return;
+          const x = xFor(idx), y = yFor(v);
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        });
+        ctx.stroke(); ctx.setLineDash([]);
+        items.forEach(({ stock, p }, idx) => {
+          let v;
+          if (cfg.key === 'day') v = p.day_change_pct !== undefined ? p.day_change_pct : stock.day_change_pct;
+          else if (cfg.key === 'pred') v = p.predicted_return_pct;
+          else v = p[cfg.key + '_pct'];
+          if (v === undefined) return;
+          const x = xFor(idx), y = yFor(v);
+          const isHovered = state.hoveredTicker === stock.ticker || state.selectedTicker === stock.ticker;
+          ctx.beginPath(); ctx.arc(x, y, isHovered ? 4.8 : 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = cfg.color; ctx.fill();
+          ctx.lineWidth = 1.2; ctx.strokeStyle = isDark ? '#0f172a' : '#ffffff'; ctx.stroke();
+        });
+        ctx.restore();
+      });
+
+      // Hitboxes for hover / click
+      items.forEach(({ stock }, idx) => {
+        const colW = n <= 1 ? plotW : plotW / (n - 1);
+        state.pointHitboxes.push({ ticker: stock.ticker, x: xFor(idx), left: xFor(idx) - colW / 2, right: xFor(idx) + colW / 2 });
+      });
+      ctx.restore();
+    }
+
+    /**
+     * =========================================================================
+     * Renderers
+     * =========================================================================
+     */
+    function renderControlsState() {
+      document.getElementById('headerAsOf').textContent = `Top 20 S&P 500 • as of ${DATA.meta.as_of_trading_date}`;
+      document.getElementById('chartTitle').textContent = `Predicted Return (%) & Confidence Bands Across Top 20 (${state.horizon.toUpperCase()})`;
+      document.getElementById('focusHorizonTag').textContent = state.horizon.toUpperCase();
+
+      const horizonBox = document.getElementById('horizonButtons');
+      horizonBox.innerHTML = DATA.meta.horizons.map((h) => {
+        const active = h === state.horizon;
+        return `<button type="button" onclick="setHorizon('${h}')" class="focus-btn ${active ? 'active' : ''} px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer">${h.toUpperCase()}</button>`;
+      }).join('');
+
+      ['All', 'Top5', 'Bullish', 'Bearish'].forEach((name) => {
+        const el = document.getElementById('btn' + name);
+        if (el) el.classList.toggle('active', state.focusMode === name.toLowerCase());
+      });
+
+      SERIES_CONFIG.forEach((cfg) => {
+        const el = document.getElementById('toggle-' + cfg.key);
+        if (el) el.classList.toggle('off', !state.visibleSeries[cfg.key]);
+      });
+      document.getElementById('toggle-bands').classList.toggle('active', state.showBands);
+      document.getElementById('toggle-labels').classList.toggle('active', state.showLabels);
+
+      const badgeLabels = { all: 'All Stocks', top5: 'Top 5 Gainers', bullish: 'Bullish', bearish: 'Bearish' };
+      document.getElementById('activeFocusBadge').textContent = badgeLabels[state.focusMode];
+
+      const tickerBox = document.getElementById('tickerButtonsContainer');
+      tickerBox.innerHTML = STOCKS.map((s) => {
+        const sel = s.ticker === state.selectedTicker;
+        return `<button type="button" onclick="selectTicker('${s.ticker}')" class="ticker-btn ${sel ? 'active' : ''} px-2 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer">${s.ticker}</button>`;
+      }).join('');
+    }
+
+    function renderSummaryBar() {
+      const items = visibleStocks().filter((x) => x.p.predicted_return_pct !== undefined);
+      if (!items.length) return;
+      const meanRet = items.reduce((a, x) => a + x.p.predicted_return_pct, 0) / items.length;
+      const top = [...items].sort((a, b) => b.p.predicted_return_pct - a.p.predicted_return_pct)[0];
+      const low = [...items].sort((a, b) => a.p.predicted_return_pct - b.p.predicted_return_pct)[0];
+      const avgBand = items.reduce((a, x) => a + (x.p.upper_pct - x.p.lower_pct), 0) / items.length;
+      const card = (label, value, cls = '') =>
+        `<div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 px-3 py-2">
+           <div class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">${label}</div>
+           <div class="font-bold text-sm ${cls}">${value}</div>
+         </div>`;
+      document.getElementById('summaryBar').innerHTML =
+        card('Mean Predicted Return', `${signed(meanRet)}%`, meanRet >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400') +
+        card('Top Gainer', `${top.stock.ticker} ${signed(top.p.predicted_return_pct)}%`, 'text-emerald-600 dark:text-emerald-400') +
+        card('Top Decliner', `${low.stock.ticker} ${signed(low.p.predicted_return_pct)}%`, 'text-rose-600 dark:text-rose-400') +
+        card('Avg 80% Band Width', `${fmt(avgBand)}%`, 'text-purple-600 dark:text-purple-400');
+    }
+
+    function renderFocusComparison() {
+      const items = STOCKS.map((s) => ({ stock: s, p: predictionFor(s) }))
+        .filter((x) => x.p.predicted_return_pct !== undefined)
+        .sort((a, b) => b.p.predicted_return_pct - a.p.predicted_return_pct);
+      if (!items.length) return;
+      const top = items[0], low = items[items.length - 1];
+      document.getElementById('focusTopTicker').textContent = top.stock.ticker;
+      document.getElementById('focusLowTicker').textContent = low.stock.ticker;
+      document.getElementById('focusDescription').innerHTML =
+        `For the <strong class="text-slate-800 dark:text-slate-200">${state.horizon.toUpperCase()}</strong> horizon, ` +
+        `<strong class="text-emerald-600 dark:text-emerald-400">${top.stock.ticker}</strong> (${esc(top.stock.name)}) has the highest predicted return at ` +
+        `<code class="font-mono">${signed(top.p.predicted_return_pct)}%</code>, while ` +
+        `<strong class="text-rose-600 dark:text-rose-400">${low.stock.ticker}</strong> (${esc(low.stock.name)}) is lowest at ` +
+        `<code class="font-mono">${signed(low.p.predicted_return_pct)}%</code>. Each model is calibrated on that stock's own history.`;
+
+      const tile = (item, accent) => {
+        const p = item.p;
+        return `<div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm ${accent}">${item.stock.ticker}</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">${state.horizon.toUpperCase()}</span>
+          </div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${fmt(p.last_price)} → <strong class="text-slate-800 dark:text-slate-200">${fmt(p.predicted_price)}</strong></div>
+          <div class="text-sm font-bold ${p.predicted_return_pct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${signed(p.predicted_return_pct)}%</div>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400">80% band: ${fmt(p.lower_price)} – ${fmt(p.upper_price)}</div>
+        </div>`;
+      };
+      document.getElementById('focusCards').innerHTML =
+        tile(top, 'text-emerald-600 dark:text-emerald-400') + tile(low, 'text-rose-600 dark:text-rose-400');
+    }
+
+    function renderInspector() {
+      const stock = STOCKS.find((s) => s.ticker === state.selectedTicker) || STOCKS[0];
+      if (!stock) return;
+      const p = predictionFor(stock);
+      document.getElementById('inspectorTicker').textContent = stock.ticker;
+      document.getElementById('inspectorRank').textContent = `#${stock.rank} Day Mover • ${esc(stock.name)}`;
+
+      const row = (label, value, cls = '') =>
+        `<div class="flex items-center justify-between gap-2 py-0.5 border-b border-slate-100/80 dark:border-slate-800/70 last:border-0">
+           <span class="text-slate-500 dark:text-slate-400">${label}</span>
+           <span class="font-semibold font-mono ${cls}">${value}</span>
+         </div>`;
+      document.getElementById('inspectorMetrics').innerHTML =
+        row('Day Change', `${signed(stock.day_change_pct)}%`, stock.day_change_pct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400') +
+        row('Last Price', fmt(p.last_price)) +
+        row(`Predicted Price (${state.horizon.toUpperCase()})`, fmt(p.predicted_price), 'text-indigo-600 dark:text-indigo-400') +
+        row('Predicted Return', `${signed(p.predicted_return_pct)}%`, p.predicted_return_pct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400') +
+        row('80% Confidence Band', `${fmt(p.lower_price)} – ${fmt(p.upper_price)}`, 'text-purple-600 dark:text-purple-400') +
+        row('Calibration Rows', String(p.n_train_rows || '—'));
+
+      const drivers = p.drivers || [];
+      const maxAbs = Math.max(0.0001, ...drivers.map((d) => Math.abs(d.contribution)));
+      document.getElementById('inspectorDrivers').innerHTML = drivers.length ? drivers.map((d) => {
+        const pct = Math.round((Math.abs(d.contribution) / maxAbs) * 100);
+        const pos = d.contribution >= 0;
+        return `<div>
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-600 dark:text-slate-300">${esc(LABELS[d.metric] || d.metric)}</span>
+            <span class="font-mono font-semibold ${pos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${d.contribution >= 0 ? '+' : ''}${d.contribution.toFixed(3)}</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 mt-1 overflow-hidden">
+            <div class="h-full rounded-full ${pos ? 'bg-emerald-500' : 'bg-rose-500'}" style="width:${pct}%"></div>
+          </div>
+        </div>`;
+      }).join('') : '<div class="text-xs text-slate-500">No driver data.</div>';
+
+      const metricVals = METRICS.map((m) => ({ key: m, v: p[m] }));
+      const maxMetric = Math.max(1, ...metricVals.map((x) => Math.abs(x.v || 0)));
+      document.getElementById('inspectorAllMetrics').innerHTML = metricVals.map((x) => {
+        const pct = Math.round((Math.abs(x.v || 0) / maxMetric) * 100);
+        return `<div class="flex items-center gap-2 text-[11px]">
+          <span class="w-6 font-mono font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">${SHORT[x.key]}</span>
+          <span class="flex-1 truncate text-slate-600 dark:text-slate-300">${esc(LABELS[x.key])}</span>
+          <div class="w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0">
+            <div class="h-full rounded-full bg-indigo-500" style="width:${pct}%"></div>
+          </div>
+          <span class="w-16 text-right font-mono text-slate-700 dark:text-slate-300 shrink-0">${fmt(x.v, 3)}</span>
+        </div>`;
+      }).join('');
+    }
+
+    function renderCorrelationMatrix() {
+      const mat = correlationMatrix();
+      let html = '<thead><tr><th class="p-1.5 text-left text-[10px] font-semibold text-slate-500 dark:text-slate-400">Metric</th>';
+      METRICS.forEach((m) => { html += `<th class="p-1 text-center font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">${SHORT[m]}</th>`; });
+      html += '</tr></thead><tbody>';
+      mat.forEach((row, i) => {
+        html += `<tr><td class="p-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">${SHORT[METRICS[i]]} · ${esc(LABELS[METRICS[i]])}</td>`;
+        row.forEach((r, j) => {
+          const a = Math.min(1, Math.abs(r));
+          const bg = r >= 0
+            ? `rgba(16, 185, 129, ${(a * 0.45).toFixed(3)})`
+            : `rgba(244, 63, 94, ${(a * 0.45).toFixed(3)})`;
+          const title = `${LABELS[METRICS[i]]} vs ${LABELS[METRICS[j]]}: r = ${r.toFixed(3)}`;
+          html += `<td class="corr-cell p-1 text-center rounded font-mono text-[10px]" style="background:${bg}" title="${esc(title)}">${r.toFixed(2)}</td>`;
+        });
+        html += '</tr>';
+      });
+      html += '</tbody>';
+      document.getElementById('correlationMatrixTable').innerHTML = html;
+    }
+
+    function renderDriverSummary() {
+      const rows = driverSummary();
+      const maxAbs = Math.max(0.0001, ...rows.map((r) => r.meanAbs));
+      let html = `<thead><tr>
+        <th class="p-2 text-left text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Metric</th>
+        <th class="p-2 text-right text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Mean |Contrib|</th>
+        <th class="p-2 text-center text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">+ / −</th>
+        <th class="p-2 text-left text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Strength</th>
+      </tr></thead><tbody>`;
+      rows.forEach((r) => {
+        const pct = Math.round((r.meanAbs / maxAbs) * 100);
+        html += `<tr class="border-t border-slate-100 dark:border-slate-800">
+          <td class="p-2"><span class="font-mono font-bold text-indigo-600 dark:text-indigo-400 mr-1.5">${SHORT[r.metric]}</span>${esc(r.label)}</td>
+          <td class="p-2 text-right font-mono font-semibold">${r.meanAbs.toFixed(4)}</td>
+          <td class="p-2 text-center font-mono text-[11px]"><span class="text-emerald-600 dark:text-emerald-400">${r.positive}</span> / <span class="text-rose-600 dark:text-rose-400">${r.negative}</span></td>
+          <td class="p-2"><div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 w-full max-w-[140px] overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-purple-500" style="width:${pct}%"></div></div></td>
+        </tr>`;
+      });
+      html += '</tbody>';
+      document.getElementById('driverSummaryTable').innerHTML = html;
+    }
+
+    function renderDatasetTable() {
+      const cols = [
+        { key: 'rank', label: '#', align: 'left' },
+        { key: 'ticker', label: 'Ticker', align: 'left' },
+        { key: 'name', label: 'Company', align: 'left' },
+        { key: 'day_change_pct', label: 'Day %', align: 'right' },
+        { key: 'last_price', label: 'Last', align: 'right' },
+        { key: 'predicted_price', label: `Pred (${state.horizon.toUpperCase()})`, align: 'right' },
+        { key: 'predicted_return_pct', label: 'Pred %', align: 'right' },
+        { key: 'lower_price', label: 'Band Low', align: 'right' },
+        { key: 'upper_price', label: 'Band High', align: 'right' },
+        { key: 'n_train_rows', label: 'Train Rows', align: 'right' },
+        { key: 'top_drivers', label: 'Top Drivers', align: 'left' },
+      ];
+      const rows = STOCKS.map((s) => ({ s, p: predictionFor(s) }));
+      const fieldValue = (row, key) => {
+        if (Object.prototype.hasOwnProperty.call(row.s, key)) return row.s[key];
+        if (Object.prototype.hasOwnProperty.call(row.p, key)) return row.p[key];
+        return undefined;
+      };
+      rows.sort((a, b) => {
+        const va = fieldValue(a, state.sortKey);
+        const vb = fieldValue(b, state.sortKey);
+        if (va === undefined || vb === undefined) return 0;
+        if (state.sortKey === 'ticker' || state.sortKey === 'name') {
+          return String(va).localeCompare(String(vb)) * state.sortDir;
+        }
+        return (Number(va) - Number(vb)) * state.sortDir;
+      });
+
+      let html = '<thead><tr>';
+      cols.forEach((c) => {
+        const arrow = state.sortKey === c.key ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
+        html += `<th onclick="setSort('${c.key}')" class="sort-btn p-2.5 text-${c.align} text-[10px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 whitespace-nowrap">${c.label}${arrow}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+      rows.forEach(({ s, p }) => {
+        const sel = s.ticker === state.selectedTicker;
+        const drivers = (p.drivers || []).slice(0, 3).map((d) => `${SHORT[d.metric] || d.metric} ${d.contribution >= 0 ? '+' : ''}${d.contribution.toFixed(3)}`).join(' · ');
+        html += `<tr onclick="selectTicker('${s.ticker}')" class="cursor-pointer border-b border-slate-100 dark:border-slate-800/80 ${sel ? 'bg-indigo-50/70 dark:bg-indigo-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+          <td class="p-2.5 text-slate-400">${s.rank}</td>
+          <td class="p-2.5 font-bold ${sel ? 'text-indigo-600 dark:text-indigo-400' : ''}">${s.ticker}</td>
+          <td class="p-2.5 text-slate-600 dark:text-slate-300 max-w-[190px] truncate" title="${esc(s.name)}">${esc(s.name)}</td>
+          <td class="p-2.5 text-right font-mono ${s.day_change_pct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${signed(s.day_change_pct)}%</td>
+          <td class="p-2.5 text-right font-mono">${fmt(p.last_price)}</td>
+          <td class="p-2.5 text-right font-mono font-semibold">${fmt(p.predicted_price)}</td>
+          <td class="p-2.5 text-right font-mono font-bold ${p.predicted_return_pct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${signed(p.predicted_return_pct)}%</td>
+          <td class="p-2.5 text-right font-mono text-slate-500 dark:text-slate-400">${fmt(p.lower_price)}</td>
+          <td class="p-2.5 text-right font-mono text-slate-500 dark:text-slate-400">${fmt(p.upper_price)}</td>
+          <td class="p-2.5 text-right font-mono text-slate-500 dark:text-slate-400">${p.n_train_rows || '—'}</td>
+          <td class="p-2.5 font-mono text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap">${esc(drivers)}</td>
+        </tr>`;
+      });
+      html += '</tbody>';
+      document.getElementById('fullDatasetTable').innerHTML = html;
+    }
+
+    /**
+     * =========================================================================
+     * Interactions
+     * =========================================================================
+     */
+    function setHorizon(h) {
+      if (!DATA.meta.horizons.includes(h)) return;
+      state.horizon = h;
+      refreshAll();
+    }
+
+    function setFocusMode(mode) {
+      state.focusMode = mode;
+      refreshAll();
+    }
+
+    function selectTicker(ticker) {
+      state.selectedTicker = ticker;
+      refreshAll();
+    }
+
+    function setSort(key) {
+      if (state.sortKey === key) state.sortDir *= -1;
+      else { state.sortKey = key; state.sortDir = key === 'rank' || key === 'ticker' ? 1 : -1; }
+      renderDatasetTable();
+    }
+
+    function toggleSeries(key) {
+      state.visibleSeries[key] = !state.visibleSeries[key];
+      refreshAll();
+    }
+
+    function toggleOverlay(key) {
+      if (key === 'bands') state.showBands = !state.showBands;
+      if (key === 'labels') state.showLabels = !state.showLabels;
+      refreshAll();
+    }
+
+    function updateTooltip(clientX, clientY) {
+      const tooltip = document.getElementById('chartTooltip');
+      const canvas = document.getElementById('mainCanvas');
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left, y = clientY - rect.top;
+      const hit = state.pointHitboxes.find((b) => x >= b.left && x <= b.right);
+      if (!hit) { hideTooltip(); return; }
+      const stock = STOCKS.find((s) => s.ticker === hit.ticker);
+      const p = predictionFor(stock);
+      const drivers = (p.drivers || []).slice(0, 3).map((d) => `${esc(LABELS[d.metric] || d.metric)}: ${d.contribution >= 0 ? '+' : ''}${d.contribution.toFixed(3)}`).join('<br/>');
+      state.hoveredTicker = hit.ticker;
+      tooltip.innerHTML = `
+        <div class="flex items-center justify-between gap-3 mb-1.5">
+          <span class="font-bold text-sm text-white">${stock.ticker}</span>
+          <span class="text-[10px] text-slate-300">#${stock.rank} • ${state.horizon.toUpperCase()}</span>
+        </div>
+        <div class="text-slate-300 mb-1.5">${esc(stock.name)}</div>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono">
+          <span class="text-slate-400">Day</span><span>${signed(stock.day_change_pct)}%</span>
+          <span class="text-slate-400">Last</span><span>${fmt(p.last_price)}</span>
+          <span class="text-slate-400">Predicted</span><span>${fmt(p.predicted_price)} (${signed(p.predicted_return_pct)}%)</span>
+          <span class="text-slate-400">80% Band</span><span>${fmt(p.lower_price)} – ${fmt(p.upper_price)}</span>
+        </div>
+        <div class="mt-2 pt-2 border-t border-slate-700 text-[10px] text-slate-300">${drivers}</div>`;
+      tooltip.classList.remove('hidden');
+      const tw = tooltip.offsetWidth || 240;
+      const left = Math.max(8, Math.min(rect.width - tw - 8, x + 14));
+      const top = Math.max(8, Math.min(rect.height - tooltip.offsetHeight - 8, y - 20));
+      tooltip.style.left = left + 'px';
+      tooltip.style.top = top + 'px';
+      drawChart();
+    }
+
+    function hideTooltip() {
+      document.getElementById('chartTooltip').classList.add('hidden');
+      if (state.hoveredTicker !== null) {
+        state.hoveredTicker = null;
+        drawChart();
+      }
+    }
+
+    function bindCanvasEvents() {
+      const canvas = document.getElementById('mainCanvas');
+      canvas.addEventListener('mousemove', (e) => updateTooltip(e.clientX, e.clientY));
+      canvas.addEventListener('mouseleave', hideTooltip);
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const hit = state.pointHitboxes.find((b) => x >= b.left && x <= b.right);
+        if (hit) selectTicker(hit.ticker);
+      });
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length) updateTooltip(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length) updateTooltip(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+    }
+
+    function refreshAll() {
+      renderControlsState();
+      renderSummaryBar();
+      renderFocusComparison();
+      renderInspector();
+      renderCorrelationMatrix();
+      renderDriverSummary();
+      renderDatasetTable();
+      drawChart();
+    }
+
+    window.addEventListener('resize', drawChart);
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawChart);
+    }
+    window.addEventListener('DOMContentLoaded', () => { bindCanvasEvents(); refreshAll(); });
+  </script>
+</body>
+</html>

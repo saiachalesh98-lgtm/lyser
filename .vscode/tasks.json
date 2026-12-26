@@ -1,0 +1,52 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Stock Analyser: show fixed universe",
+      "type": "shell",
+      "command": "python -m src.universe --show",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": "none"
+    },
+    {
+      "label": "Stock Analyser: predict 5d",
+      "type": "shell",
+      "command": "python -m src.main --horizon 5d",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Stock Analyser: predict 2h",
+      "type": "shell",
+      "command": "python -m src.main --horizon 2h",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": "none"
+    },
+    {
+      "label": "Stock Analyser: build dashboard",
+      "type": "shell",
+      "command": "python -m src.dashboard",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": "none"
+    },
+    {
+      "label": "Stock Analyser: open dashboard in browser",
+      "type": "shell",
+      "command": "python -c \"import webbrowser; webbrowser.open('dashboard.html')\"",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": "none"
+    },
+    {
+      "label": "Stock Analyser: install dependencies",
+      "type": "shell",
+      "command": "python -m pip install -r requirements.txt",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

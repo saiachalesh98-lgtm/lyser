@@ -1,0 +1,151 @@
+{
+  "frozen_at_utc": "2026-12-26T09:24:13.482463+00:00",
+  "as_of_trading_date": "2026-12-24",
+  "snapshot_fetched_date": "2026-12-26",
+  "selection_rule": "Top 20 S&P 500 stocks by 1-day % change today from stockanalysis.com S&P 500 list (fixed snapshot; no rotation)",
+  "source": "https://stockanalysis.com/list/sp-500-stocks/",
+  "tickers": [
+    "GNRC",
+    "TPR",
+    "LVS",
+    "AXON",
+    "COIN",
+    "SKYD",
+    "TRMB",
+    "TSCO",
+    "CHTR",
+    "HPQ",
+    "KHC",
+    "NOW",
+    "WDAY",
+    "AZO",
+    "CSGP",
+    "WYNN",
+    "DELL",
+    "FDS",
+    "IT",
+    "GIS"
+  ],
+  "rows": [
+    {
+      "ticker": "GNRC",
+      "name": "Generac Holdings Inc.",
+      "last_close": 239.55,
+      "pct_change_today": 6.41
+    },
+    {
+      "ticker": "TPR",
+      "name": "Tapestry, Inc.",
+      "last_close": 129.87,
+      "pct_change_today": 5.79
+    },
+    {
+      "ticker": "LVS",
+      "name": "Las Vegas Sands Corp.",
+      "last_close": 36.61,
+      "pct_change_today": 3.98
+    },
+    {
+      "ticker": "AXON",
+      "name": "Axon Enterprise, Inc.",
+      "last_close": 440.53,
+      "pct_change_today": 3.92
+    },
+    {
+      "ticker": "COIN",
+      "name": "Coinbase Global, Inc.",
+      "last_close": 101.72,
+      "pct_change_today": 3.55
+    },
+    {
+      "ticker": "SKYD",
+      "name": "Skydance Corporation",
+      "last_close": 8.77,
+      "pct_change_today": 3.42
+    },
+    {
+      "ticker": "TRMB",
+      "name": "Trimble Inc.",
+      "last_close": 58.29,
+      "pct_change_today": 3.31
+    },
+    {
+      "ticker": "TSCO",
+      "name": "Tractor Supply Company",
+      "last_close": 36.53,
+      "pct_change_today": 3.31
+    },
+    {
+      "ticker": "CHTR",
+      "name": "Charter Communications, Inc.",
+      "last_close": 184.47,
+      "pct_change_today": 2.95
+    },
+    {
+      "ticker": "HPQ",
+      "name": "HP Inc.",
+      "last_close": 32.94,
+      "pct_change_today": 2.87
+    },
+    {
+      "ticker": "KHC",
+      "name": "The Kraft Heinz Company",
+      "last_close": 24.57,
+      "pct_change_today": 2.8
+    },
+    {
+      "ticker": "NOW",
+      "name": "ServiceNow, Inc.",
+      "last_close": 80.26,
+      "pct_change_today": 2.79
+    },
+    {
+      "ticker": "WDAY",
+      "name": "Workday, Inc.",
+      "last_close": 167.04,
+      "pct_change_today": 2.62
+    },
+    {
+      "ticker": "AZO",
+      "name": "AutoZone, Inc.",
+      "last_close": 3055.06,
+      "pct_change_today": 2.56
+    },
+    {
+      "ticker": "CSGP",
+      "name": "CoStar Group, Inc.",
+      "last_close": 32.16,
+      "pct_change_today": 2.55
+    },
+    {
+      "ticker": "WYNN",
+      "name": "Wynn Resorts, Limited",
+      "last_close": 80.87,
+      "pct_change_today": 2.51
+    },
+    {
+      "ticker": "DELL",
+      "name": "Dell Technologies Inc.",
+      "last_close": 369.71,
+      "pct_change_today": 2.48
+    },
+    {
+      "ticker": "FDS",
+      "name": "FactSet Research Systems Inc.",
+      "last_close": 310.44,
+      "pct_change_today": 2.41
+    },
+    {
+      "ticker": "IT",
+      "name": "Gartner, Inc.",
+      "last_close": 175.25,
+      "pct_change_today": 2.33
+    },
+    {
+      "ticker": "GIS",
+      "name": "General Mills, Inc.",
+      "last_close": 30.93,
+      "pct_change_today": 2.25
+    }
+  ]
+}

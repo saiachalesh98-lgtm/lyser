@@ -1,0 +1,40 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Predict 5d horizon",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.main",
+      "args": ["--horizon", "5d"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Predict 2h horizon",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.main",
+      "args": ["--horizon", "2h"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Build dashboard",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.dashboard",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Show fixed universe",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.universe",
+      "args": ["--show"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
