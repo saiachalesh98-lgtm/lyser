@@ -105,7 +105,7 @@ def build_payload() -> dict:
 
     return {
         'meta': {
-            'title': 'Stock Analyser',
+            'title': 'lyser',
             'as_of_trading_date': universe.get('as_of_trading_date', ''),
             'snapshot_fetched_date': universe.get('snapshot_fetched_date', ''),
             'frozen_at_utc': universe.get('frozen_at_utc', ''),

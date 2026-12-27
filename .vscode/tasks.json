@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Stock Analyser: run app (web)",
+      "label": "lyser: run app (web)",
       "type": "shell",
       "command": "python -m uvicorn app:app --reload --host 127.0.0.1 --port 8000",
       "options": {
@@ -12,7 +12,7 @@
       "group": "none"
     },
     {
-      "label": "Stock Analyser: show fixed universe",
+      "label": "lyser: show fixed universe",
       "type": "shell",
       "command": "python -m src.universe --show",
       "options": {
@@ -22,7 +22,7 @@
       "group": "none"
     },
     {
-      "label": "Stock Analyser: predict 5d",
+      "label": "lyser: predict 5d",
       "type": "shell",
       "command": "python -m src.main --horizon 5d",
       "options": {
@@ -35,7 +35,7 @@
       }
     },
     {
-      "label": "Stock Analyser: predict 2h",
+      "label": "lyser: predict 2h",
       "type": "shell",
       "command": "python -m src.main --horizon 2h",
       "options": {
@@ -45,7 +45,7 @@
       "group": "none"
     },
     {
-      "label": "Stock Analyser: build dashboard",
+      "label": "lyser: build dashboard",
       "type": "shell",
       "command": "python -m src.dashboard",
       "options": {
@@ -55,7 +55,7 @@
       "group": "none"
     },
     {
-      "label": "Stock Analyser: open dashboard in browser",
+      "label": "lyser: open dashboard in browser",
       "type": "shell",
       "command": "python -c \"import webbrowser; webbrowser.open('dashboard.html')\"",
       "options": {
@@ -65,7 +65,7 @@
       "group": "none"
     },
     {
-      "label": "Stock Analyser: install dependencies",
+      "label": "lyser: install dependencies",
       "type": "shell",
       "command": "python -m pip install -r requirements.txt",
       "options": {

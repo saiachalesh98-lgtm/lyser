@@ -1,4 +1,4 @@
-"""Start the Stock Analyser web app and open it in your browser."""
+"""Start the lyser web app and open it in your browser."""
 from __future__ import annotations
 
 import threading
@@ -17,5 +17,5 @@ def _open_browser() -> None:
 
 if __name__ == "__main__":
     threading.Timer(1.5, _open_browser).start()
-    print(f"Stock Analyser running at {URL}  (press Ctrl+C to stop)")
+    print(f"lyser running at {URL}  (press Ctrl+C to stop)")
     uvicorn.run("app:app", host=HOST, port=PORT, reload=False)

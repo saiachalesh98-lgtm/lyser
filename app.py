@@ -16,7 +16,7 @@ from src.service import analyze_ticker
 ROOT = Path(__file__).resolve().parent
 WEB_DIR = ROOT / "web"
 
-app = FastAPI(title="Stock Analyser", version="1.0.0")
+app = FastAPI(title="lyser", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

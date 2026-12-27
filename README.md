@@ -1,4 +1,4 @@
-﻿# Stock Analyser
+# lyser
 
 Quantitative stock analyser/predictor with a local web app UI (matching the aesthetic of the Stage 1 dashboard). Enter **any stock ticker** and an **investment amount**; the engine runs the full 10-metric, per-stock calibrated model and turns the forecast into a concrete investment plan — how much to deploy, when to enter, and where (entry / target / stop).
 
@@ -13,7 +13,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000
 
 Then open **http://127.0.0.1:8000** in your browser.
 
-In VS Code: run task **“Stock Analyser: run app (web)”** or launch config **“Run Stock Analyser app”**.
+In VS Code: run task **“lyser: run app (web)”** or launch config **“Run lyser app”**.
 
 ## What the app gives you
 
