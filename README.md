@@ -26,9 +26,20 @@ For any ticker + amount + horizon (2h–20d) + confidence level:
 - **Outcome range:** expected / best / worst case profit on the deployed amount
 - **Why:** model rationale, top metric drivers, and the full 10-metric snapshot with chart
 
+### Live Market Pulse
+Auto-refreshing (60s) view of what is actually happening in the market right now:
+- Major indices (S&P 500, Nasdaq 100, Dow, Russell 2000, VIX, 10Y yield, crude, gold, Bitcoin) with live status and NY session time
+- Sector heatmap (11 SPDR Select ETFs), breadth (advancers/decliners across 60 liquid S&P 500 stocks), top gainers/losers/most active
+- Regime summary (RISK-ON / RISK-OFF / MIXED) with position-sizing guidance
+
+### Substitute stock options
+Click **Find substitutes** to screen ~80–100 liquid S&P 500 stocks with the full 10-metric engine for your amount, horizon and confidence. Returns the top 6 ranked alternatives with predicted move, deploy amount, suggested shares, expected profit, reward/risk, and a comparison against the ticker entered in the form. Click **Full plan →** on any substitute to load its complete plan.
+
 ## API
 
-`POST /api/analyze`
+- `GET /api/market?force=true` — live market snapshot (indices, sectors, breadth, movers, regime)
+- `POST /api/analyze` — full plan for one ticker
+- `POST /api/substitutes` — ranked substitute stocks for an amount/horizon
 
 ```json
 {"ticker": "AAPL", "amount": 1000, "horizon": "5d", "confidence": 0.8}
@@ -38,11 +49,13 @@ Returns `{"ok": true, "result": {...}, "plan": {...}}` where `result` holds the 
 
 ## Project layout
 
-- `app.py` — FastAPI app (`POST /api/analyze`, serves `web/index.html`)
+- `app.py` — FastAPI app (`/api/market`, `/api/analyze`, `/api/substitutes`, serves `web/index.html`)
 - `web/index.html` — interactive front end (Tailwind + Inter, offline bundled `web/tailwind.local.js`)
+- `src/live.py` — live market snapshot (indices, sector ETFs, breadth, movers, regime)
+- `src/substitutes.py` — liquid S&P 500 candidate screening and ranking (10-minute cache)
 - `src/service.py` — single-ticker analysis entry point (calls the same data/metrics/model engine)
 - `src/advice.py` — investment plan builder (how much / when / where / risk)
-- `src/metrics.py` — 10 custom market-derived metrics
+- `src/metrics.py` — 10 custom market-derived metrics (vectorized rolling calculations)
 - `src/model.py` — per-stock Ridge model + walk-forward confidence bands + driver attribution
 - `src/data.py` — market data fetch (Yahoo chart API primary; yfinance / stockanalysis fallbacks)
 - `src/main.py`, `src/dashboard.py`, `src/universe.py`, `src/config.py` — Stage 1 batch pipeline

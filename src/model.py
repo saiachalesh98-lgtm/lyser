@@ -110,6 +110,7 @@ def predict_for_stock(
     metrics: pd.DataFrame,
     horizon: Horizon,
     confidence: float = 0.8,
+    residual_step: int | None = None,
 ) -> PredictionResult:
     bars_ahead = horizon_to_bars(horizon, bar_hours=1.0)
     close = df['Close']
@@ -127,7 +128,8 @@ def predict_for_stock(
     latest_X = features.iloc[[-1]]
 
     # Walk-forward residuals for confidence interval (per-stock)
-    actuals, preds = _walk_forward_residuals(X, y, step=max(5, bars_ahead))
+    step = residual_step if residual_step is not None else max(5, bars_ahead)
+    actuals, preds = _walk_forward_residuals(X, y, step=step)
     if len(actuals) >= 10:
         residuals = actuals - preds
         alpha = (1.0 - confidence) / 2.0

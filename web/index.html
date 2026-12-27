@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>lyser — Investment Planner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='20' font-weight='bold' fill='white' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
   <script src="./tailwind.local.js"></script>
   <script>
     tailwind.config = {
@@ -34,12 +35,12 @@
     <header class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
       <div class="space-y-1.5">
         <div class="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
-          <span>lyser</span><span>•</span><span>Live stock input</span><span>•</span><span>10-metric engine</span>
+          <span>lyser</span><span>•</span><span>Live market pulse</span><span>•</span><span>Substitute stock options</span><span>•</span><span>10-metric engine</span>
         </div>
         <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Investment Planner</h1>
         <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
-          Enter <strong class="font-semibold text-slate-800 dark:text-slate-200">any stock ticker</strong> and the amount you want to invest. The engine runs the same 10 market-derived metrics and per-stock calibrated model, then estimates
-          <strong class="font-semibold text-slate-800 dark:text-slate-200">how much to deploy, when to enter, target/stop levels</strong>, and the risk/reward band.
+          See <strong class="font-semibold text-slate-800 dark:text-slate-200">what's happening in the market right now</strong>, enter <strong class="font-semibold text-slate-800 dark:text-slate-200">any stock ticker</strong> and your amount, and let the 10-metric engine estimate
+          <strong class="font-semibold text-slate-800 dark:text-slate-200">how much to deploy, when and where</strong> — or screen <strong class="font-semibold text-slate-800 dark:text-slate-200">substitute stocks</strong> where your money could go instead.
         </p>
       </div>
       <div class="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl px-3 py-2">
@@ -47,6 +48,77 @@
         <div>Uses live market data + walk-forward confidence bands.</div>
       </div>
     </header>
+
+    <section class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Live Market Pulse</h2>
+            <span id="marketStatusPill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Loading…</span>
+          </div>
+          <p id="marketHeadline" class="text-xs text-slate-500 dark:text-slate-400">Fetching live market data…</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <span id="marketUpdated" class="text-slate-400"></span>
+          <label class="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 cursor-pointer">
+            <input id="autoRefresh" type="checkbox" checked class="accent-indigo-600" /> Auto 60s
+          </label>
+          <button onclick="loadMarket(true)" class="focus-btn px-2.5 py-1 rounded-lg border text-xs font-semibold">Refresh</button>
+        </div>
+      </div>
+
+      <div id="indicesStrip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2"></div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div class="xl:col-span-7 space-y-3">
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-3 sm:p-4">
+            <div class="flex items-center justify-between mb-2.5">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sector heatmap (SPDR select ETFs)</div>
+              <div id="breadthSummary" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">—</div>
+            </div>
+            <div id="sectorGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2"></div>
+            <div id="breadthBar" class="mt-3"></div>
+          </div>
+          <div id="marketRegimeNote" class="rounded-xl border border-indigo-200/70 bg-indigo-50/60 dark:border-indigo-900/50 dark:bg-indigo-950/20 p-3 text-xs text-indigo-800 dark:text-indigo-300"></div>
+        </div>
+        <div class="xl:col-span-5 space-y-3">
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-3 sm:p-4 space-y-3">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">What's moving (60-stock S&amp;P 500 basket)</div>
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">Top gainers</div>
+              <div id="gainersList" class="space-y-1"></div>
+            </div>
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-1">Top losers</div>
+              <div id="losersList" class="space-y-1"></div>
+            </div>
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">Most active</div>
+              <div id="activeList" class="space-y-1"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">SUBSTITUTE STOCK OPTIONS</div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Where your money could go instead</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 max-w-3xl">
+            Uses the amount, horizon and confidence above to screen <span id="submittedCount" class="font-semibold text-slate-700 dark:text-slate-300">~80</span> liquid S&amp;P 500 stocks with the full 10-metric engine, then ranks the best alternatives by model score and reward/risk. Optionally compares against the ticker in the input box.
+          </p>
+        </div>
+        <button id="subBtn" onclick="runSubstitutes()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition shadow-sm flex items-center gap-2 shrink-0">
+          <span id="subBtnLabel">Find substitutes</span>
+          <span id="subSpinner" class="spinner hidden"></span>
+        </button>
+      </div>
+      <div id="subError" class="hidden rounded-xl border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 px-4 py-3 text-sm"></div>
+      <div id="subCompare" class="hidden"></div>
+      <div id="subResults" class="space-y-3"></div>
+    </section>
 
     <section class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm">
       <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
@@ -385,8 +457,160 @@
     const _origRender = render;
     render = function(result, plan, amount){ window.__lastResult = result; window.__lastPlan = plan; return _origRender(result, plan, amount); }
 
-    // Run default example on load
-    window.addEventListener('DOMContentLoaded', () => { runAnalysis(); });
+    // ---------- Live Market Pulse ----------
+    const pctCls = (v) => v > 0 ? 'text-emerald-600 dark:text-emerald-400' : (v < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500');
+    const pctBg = (v) => {
+      const a = Math.min(0.32, 0.04 + Math.abs(v) * 0.05).toFixed(2);
+      return v >= 0 ? `rgba(16,185,129,${a})` : `rgba(244,63,94,${a})`;
+    };
+
+    async function loadMarket(force=false){
+      try {
+        const res = await fetch('/api/market' + (force ? '?force=true' : ''));
+        const m = await res.json();
+        if(!res.ok || !m.ok) throw new Error(m.detail || 'Market data unavailable');
+        renderMarket(m);
+        document.getElementById('marketHeadline').textContent = m.headline || '—';
+        document.getElementById('marketUpdated').textContent = 'as of ' + new Date(m.generated_at_utc).toLocaleTimeString();
+        const pill = document.getElementById('marketStatusPill');
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ' +
+          (m.status.open ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300');
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${m.status.open?'bg-emerald-500 animate-pulse':'bg-slate-400'}"></span>${esc(m.status.label)} • ${esc(m.status.local_time_ny)}`;
+        const regimeCls = m.regime === 'RISK-ON' ? 'text-emerald-700 dark:text-emerald-300' : (m.regime === 'RISK-OFF' ? 'text-rose-700 dark:text-rose-300' : 'text-indigo-700 dark:text-indigo-300');
+        document.getElementById('marketRegimeNote').innerHTML =
+          `<strong class="${regimeCls}">${esc(m.regime)}</strong> — ` +
+          (m.regime === 'RISK-ON'
+            ? 'Broad participation with major indices higher. Favor scaled entries on high-conviction names from the substitute screen.'
+            : m.regime === 'RISK-OFF'
+              ? 'Weak breadth / elevated stress. Keep a larger cash reserve, tighten stops, and prefer lower-risk substitutes.'
+              : 'Mixed signals across indices and sectors. Size positions conservatively and stagger entries.');
+      } catch(e) {
+        document.getElementById('marketHeadline').textContent = 'Market data temporarily unavailable: ' + (e.message || e);
+      }
+    }
+
+    function renderMarket(m){
+      document.getElementById('indicesStrip').innerHTML = (m.indices||[]).map(q => `
+        <div class="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 p-2.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">${esc(q.label)}</div>
+          <div class="text-sm font-bold font-mono mt-0.5">${q.price>=1000?money(q.price):fmt(q.price,2)}</div>
+          <div class="text-[11px] font-semibold font-mono ${pctCls(q.change_pct)}">${signedPct(q.change_pct)}</div>
+        </div>`).join('');
+
+      document.getElementById('sectorGrid').innerHTML = (m.sectors||[]).slice().sort((a,b)=>b.change_pct-a.change_pct).map(s => `
+        <div class="rounded-lg px-2.5 py-2 border border-slate-200/60 dark:border-slate-800" style="background:${pctBg(s.change_pct)}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">${esc(s.name)}</span>
+            <span class="text-[11px] font-bold font-mono ${pctCls(s.change_pct)}">${signedPct(s.change_pct)}</span>
+          </div>
+        </div>`).join('');
+
+      const b = m.breadth || {};
+      document.getElementById('breadthSummary').textContent = `${b.advancers??0} up / ${b.decliners??0} down • avg ${signedPct(b.avg_change_pct||0)}`;
+      document.getElementById('breadthBar').innerHTML = `
+        <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mb-1"><span>Breadth (${b.universe_size||0} stocks)</span><span>${fmt(b.advancers_pct||0,0)}% advancing</span></div>
+        <div class="flex h-2 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+          <div class="bg-emerald-500" style="width:${b.advancers_pct||0}%"></div>
+          <div class="bg-rose-500" style="width:${Math.max(0,100-(b.advancers_pct||0))}%"></div>
+        </div>`;
+
+      const moverRow = (q) => `<div class="flex items-center justify-between gap-2 text-xs py-0.5 border-b border-slate-100/70 dark:border-slate-800/60 last:border-0">
+        <span class="font-bold font-mono text-slate-800 dark:text-slate-200">${esc(q.ticker)}</span>
+        <span class="text-[10px] text-slate-400 truncate flex-1">${esc(q.sector||'')}</span>
+        <span class="font-mono text-slate-600 dark:text-slate-300">${money(q.price)}</span>
+        <span class="font-mono font-semibold ${pctCls(q.change_pct)} w-16 text-right">${signedPct(q.change_pct)}</span>
+      </div>`;
+      document.getElementById('gainersList').innerHTML = (m.top_gainers||[]).map(moverRow).join('') || '—';
+      document.getElementById('losersList').innerHTML = (m.top_losers||[]).map(moverRow).join('') || '—';
+      document.getElementById('activeList').innerHTML = (m.most_active||[]).map(moverRow).join('') || '—';
+    }
+
+    // ---------- Substitute stock options ----------
+    async function runSubstitutes(){
+      const amount = parseFloat(document.getElementById('amountInput').value || '0');
+      const horizon = document.getElementById('horizonInput').value;
+      const confidence = parseFloat(document.getElementById('confidenceInput').value);
+      const compare = document.getElementById('tickerInput').value.trim().toUpperCase();
+      const err = document.getElementById('subError'); err.classList.add('hidden');
+      if(!(amount > 0)){ err.textContent = 'Enter an amount to invest first.'; err.classList.remove('hidden'); return; }
+      const btn = document.getElementById('subBtn'); btn.disabled = true;
+      document.getElementById('subSpinner').classList.remove('hidden');
+      document.getElementById('subBtnLabel').textContent = 'Screening ~80 stocks…';
+      document.getElementById('subResults').innerHTML = `<div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-6 justify-center"><span class="spinner"></span> Running the 10-metric engine across liquid S&amp;P 500 candidates (first run ~20s)…</div>`;
+      try {
+        const res = await fetch('/api/substitutes', { method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({amount, horizon, confidence, compare_ticker: compare || null}) });
+        const data = await res.json();
+        if(!res.ok || !data.ok) throw new Error(data.detail || 'Screening failed');
+        renderSubstitutes(data);
+      } catch(e) {
+        document.getElementById('subResults').innerHTML = '';
+        err.textContent = e.message || String(e); err.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        document.getElementById('subSpinner').classList.add('hidden');
+        document.getElementById('subBtnLabel').textContent = 'Find substitutes';
+      }
+    }
+
+    function renderSubstitutes(data){
+      document.getElementById('submittedCount').textContent = String(data.screened || 80);
+      const cmp = data.compare;
+      const cmpBox = document.getElementById('subCompare');
+      if(cmp){
+        cmpBox.classList.remove('hidden');
+        cmpBox.innerHTML = `<div class="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-3 text-xs flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span class="text-slate-500 dark:text-slate-400">Compared against</span>
+          <span class="font-bold font-mono text-slate-900 dark:text-white">${esc(cmp.ticker)}</span>
+          <span class="text-slate-500 dark:text-slate-400">${esc(cmp.sector)}</span>
+          <span>Action <strong class="${cmp.action==='BUY'?'text-emerald-600 dark:text-emerald-400':(cmp.action.startsWith('WAIT')?'text-amber-600 dark:text-amber-400':'text-rose-600 dark:text-rose-400')}">${esc(cmp.action)}</strong></span>
+          <span>Score <strong>${fmt(cmp.score,0)}/100</strong></span>
+          <span>Predicted <strong class="${pctCls(cmp.predicted_return_pct)}">${signedPct(cmp.predicted_return_pct)}</strong></span>
+        </div>`;
+      } else { cmpBox.classList.add('hidden'); }
+
+      const picks = data.picks || [];
+      document.getElementById('subResults').innerHTML = picks.map((p, i) => {
+        const badge = p.action === 'BUY' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+          : (p.action.startsWith('WAIT') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+          : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300');
+        return `<div class="fade-in rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4 flex flex-col lg:flex-row lg:items-center gap-4">
+          <div class="flex items-center gap-3 lg:w-56 shrink-0">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">#${i+1}</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold font-mono text-slate-900 dark:text-white">${esc(p.ticker)}</span>
+                ${p.same_sector ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">SAME SECTOR</span>' : ''}
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${esc(p.name)} • ${esc(p.sector)}</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 text-xs">
+            <div><div class="text-[10px] uppercase tracking-wider text-slate-400">Predicted move</div><div class="text-base font-bold font-mono ${pctCls(p.predicted_return_pct)}">${signedPct(p.predicted_return_pct)}</div><div class="text-[10px] text-slate-400">${money(p.price)} → ${money(p.predicted_price)}</div></div>
+            <div><div class="text-[10px] uppercase tracking-wider text-slate-400">Deploy now</div><div class="text-base font-bold font-mono text-indigo-600 dark:text-indigo-400">${money(p.deploy_amount)}</div><div class="text-[10px] text-slate-400">${fmt(p.deploy_pct,0)}% • ${p.suggested_shares} shares</div></div>
+            <div><div class="text-[10px] uppercase tracking-wider text-slate-400">Expected profit</div><div class="text-base font-bold font-mono ${pctCls(p.expected_profit)}">${p.expected_profit>=0?'+':''}${money(p.expected_profit).replace('$-','-$')}</div><div class="text-[10px] text-slate-400">R/R ${fmt(p.reward_risk,2)} • score ${fmt(p.score,0)}/100</div></div>
+            <div><div class="text-[10px] uppercase tracking-wider text-slate-400">Action</div><div class="mt-0.5"><span class="px-2 py-1 rounded-full text-[10px] font-bold ${badge}">${esc(p.action)}</span></div><div class="text-[10px] text-slate-400 mt-1">risk ${fmt(p.risk_score,0)}/100</div></div>
+          </div>
+          <div class="lg:w-44 shrink-0 flex lg:flex-col items-center lg:items-end gap-2">
+            <button onclick="pickSubstitute('${esc(p.ticker)}')" class="focus-btn px-3 py-1.5 rounded-lg border text-xs font-semibold">Full plan →</button>
+            <span class="text-[10px] text-slate-400 text-right hidden lg:block">Band ${money(p.lower_price)}–${money(p.upper_price)}</span>
+          </div>
+        </div>`;
+      }).join('') || '<div class="text-sm text-slate-500 dark:text-slate-400 py-4">No substitutes with positive edge for this horizon. Try a longer horizon or higher confidence.</div>';
+    }
+
+    function pickSubstitute(t){
+      document.getElementById('tickerInput').value = t;
+      runAnalysis();
+      window.scrollTo({top:0, behavior:'smooth'});
+    }
+
+    // Run default example + live market on load; auto-refresh market every 60s
+    window.addEventListener('DOMContentLoaded', () => {
+      loadMarket();
+      runAnalysis();
+      setInterval(() => { if(document.getElementById('autoRefresh').checked) loadMarket(); }, 60000);
+    });
   </script>
 </body>
 </html>

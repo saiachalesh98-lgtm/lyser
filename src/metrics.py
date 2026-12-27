@@ -2,6 +2,37 @@
 
 import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
+
+
+def _rolling_autocorr(series: pd.Series, window: int) -> pd.Series:
+    """Vectorized rolling lag-1 autocorrelation (matches Series.autocorr(lag=1))."""
+    a = series.to_numpy(dtype=float)
+    n = len(a)
+    out = np.full(n, np.nan, dtype=float)
+    k = window - 1
+    if k >= 2 and n > k + 1:
+        x = sliding_window_view(a[:-1], k)
+        y = sliding_window_view(a[1:], k)
+        x = x - x.mean(axis=1, keepdims=True)
+        y = y - y.mean(axis=1, keepdims=True)
+        num = np.einsum('ij,ij->i', x, y)
+        den = np.sqrt(np.einsum('ij,ij->i', x, x) * np.einsum('ij,ij->i', y, y))
+        out[window - 1:] = num / np.where(den > 0, den, np.nan)
+    return pd.Series(out, index=series.index)
+
+
+def _rolling_slope(series: pd.Series, window: int) -> pd.Series:
+    """Vectorized rolling OLS slope against 0..window-1 (matches polyfit degree 1)."""
+    a = series.to_numpy(dtype=float)
+    n = len(a)
+    out = np.full(n, np.nan, dtype=float)
+    if n >= window:
+        idx = np.arange(window, dtype=float)
+        k = idx - idx.mean()
+        denom = float(np.dot(k, k))
+        out[window - 1:] = np.convolve(np.nan_to_num(a), k[::-1], mode='valid') / denom
+    return pd.Series(out, index=series.index)
 
 
 def _rsi(series: pd.Series, period: int = 14) -> pd.Series:
@@ -42,7 +73,7 @@ def mean_reversion_stretch(close: pd.Series, window: int = 60) -> pd.Series:
     # Adaptive half-life proxy: scale by sqrt(half-life) approximated from autocorr
     returns = close.pct_change().dropna()
     # rolling lag-1 autocorr as a stability proxy
-    autoc = close.pct_change().rolling(window).apply(lambda x: x.autocorr(lag=1), raw=False)
+    autoc = _rolling_autocorr(close.pct_change(), window)
     half_life = (-np.log(2) / np.log(autoc.clip(lower=1e-3, upper=0.999))).replace([np.inf, -np.inf], np.nan)
     half_life = half_life.clip(1, window)
     return z / np.sqrt(half_life / 5.0).replace(0, np.nan)
@@ -51,8 +82,8 @@ def mean_reversion_stretch(close: pd.Series, window: int = 60) -> pd.Series:
 def volume_price_conviction_divergence(close: pd.Series, volume: pd.Series, window: int = 20) -> pd.Series:
     """Divergence between price slope and OBV slope. Positive = volume confirms up move."""
     obv = (np.sign(close.diff()).fillna(0) * volume).cumsum()
-    price_slope = close.rolling(window).apply(lambda x: np.polyfit(np.arange(len(x)), x, 1)[0], raw=True)
-    obv_slope = obv.rolling(window).apply(lambda x: np.polyfit(np.arange(len(x)), x, 1)[0], raw=True)
+    price_slope = _rolling_slope(close, window)
+    obv_slope = _rolling_slope(obv, window)
     # normalize both then take difference (conviction gap)
     ps = (price_slope - price_slope.rolling(window * 2).mean()) / (price_slope.rolling(window * 2).std().replace(0, np.nan))
     os = (obv_slope - obv_slope.rolling(window * 2).mean()) / (obv_slope.rolling(window * 2).std().replace(0, np.nan))

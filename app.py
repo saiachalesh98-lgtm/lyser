@@ -11,7 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.advice import build_investment_plan
+from src.live import get_market_snapshot
 from src.service import analyze_ticker
+from src.substitutes import find_substitutes
 
 ROOT = Path(__file__).resolve().parent
 WEB_DIR = ROOT / "web"
@@ -30,6 +32,13 @@ class AnalyzeRequest(BaseModel):
     amount: float = Field(..., ge=0, le=1_000_000_000)
     horizon: str = Field(default="5d")
     confidence: float = Field(default=0.8, ge=0.5, le=0.99)
+
+
+class SubstituteRequest(BaseModel):
+    amount: float = Field(..., ge=0, le=1_000_000_000)
+    horizon: str = Field(default="5d")
+    confidence: float = Field(default=0.8, ge=0.5, le=0.99)
+    compare_ticker: str | None = Field(default=None, max_length=15)
 
 
 @app.get("/")
@@ -54,6 +63,31 @@ def analyze(req: AnalyzeRequest) -> dict[str, Any]:
         # Include a compact message; full traceback stays server-side.
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Analysis failed: {e}")
+
+
+@app.get("/api/market")
+def market(force: bool = False) -> dict[str, Any]:
+    try:
+        return get_market_snapshot(force=force)
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Market snapshot failed: {e}")
+
+
+@app.post("/api/substitutes")
+def substitutes(req: SubstituteRequest) -> dict[str, Any]:
+    try:
+        return find_substitutes(
+            amount=req.amount,
+            horizon=req.horizon,
+            confidence=req.confidence,
+            compare_ticker=req.compare_ticker,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Substitute screening failed: {e}")
 
 
 # Serve static assets (tailwind.local.js etc.)
