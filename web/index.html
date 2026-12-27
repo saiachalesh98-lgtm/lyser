@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Analyser — Investment Planner</title>
+  <script src="./tailwind.local.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] } } }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .focus-btn { background: #f1f5f9; border-color: #e2e8f0; color: #475569; }
+    .focus-btn:hover { background: #e2e8f0; }
+    .focus-btn.active { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+    @media (prefers-color-scheme: dark) {
+      .focus-btn { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+      .focus-btn:hover { background: #334155; }
+      .focus-btn.active { background: #6366f1; border-color: #6366f1; color: #fff; }
+    }
+    .spinner { border: 2px solid rgba(99,102,241,.2); border-top-color: #6366f1; border-radius: 9999px; width: 18px; height: 18px; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .fade-in { animation: fade .25s ease-out; }
+    @keyframes fade { from { opacity:0; transform: translateY(4px);} to { opacity:1; transform: translateY(0);} }
+    .metric-bar { height: 6px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; }
+    @media (prefers-color-scheme: dark) { .metric-bar { background: #1e293b; } }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased selection:bg-indigo-500/20">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
+    <header class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+          <span>Stock Analyser</span><span>•</span><span>Live stock input</span><span>•</span><span>10-metric engine</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Investment Planner</h1>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
+          Enter <strong class="font-semibold text-slate-800 dark:text-slate-200">any stock ticker</strong> and the amount you want to invest. The engine runs the same 10 market-derived metrics and per-stock calibrated model, then estimates
+          <strong class="font-semibold text-slate-800 dark:text-slate-200">how much to deploy, when to enter, target/stop levels</strong>, and the risk/reward band.
+        </p>
+      </div>
+      <div class="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl px-3 py-2">
+        <div class="font-semibold text-slate-700 dark:text-slate-300">Model-backed, not financial advice</div>
+        <div>Uses live market data + walk-forward confidence bands.</div>
+      </div>
+    </header>
+
+    <section class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+        <div class="md:col-span-3">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Stock ticker</label>
+          <input id="tickerInput" type="text" value="AAPL" placeholder="e.g. AAPL, MSFT, NVDA" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 uppercase" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Amount to invest (USD)</label>
+          <input id="amountInput" type="number" min="0" step="100" value="1000" placeholder="1000" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Horizon</label>
+          <select id="horizonInput" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500">
+            <option value="2h">2 hours</option>
+            <option value="4h">4 hours</option>
+            <option value="1d">1 day</option>
+            <option value="5d" selected>5 days</option>
+            <option value="10d">10 days</option>
+            <option value="20d">20 days</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Confidence</label>
+          <select id="confidenceInput" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500">
+            <option value="0.8" selected>80%</option>
+            <option value="0.9">90%</option>
+            <option value="0.7">70%</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <button id="analyzeBtn" onclick="runAnalysis()" class="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
+            <span id="analyzeBtnLabel">Analyze stock</span>
+            <span id="analyzeSpinner" class="spinner hidden"></span>
+          </button>
+        </div>
+      </div>
+      <div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <span>Quick picks:</span>
+        <button class="focus-btn px-2.5 py-1 rounded-lg border text-xs font-semibold" onclick="setTicker('AAPL')">AAPL</button>
+        <button class="focus-btn px-2.5 py-1 rounded-lg border text-xs font-semibold" onclick="setTicker('MSFT')">MSFT</button>
+        <button class="focus-btn px-2.5 py-1 rounded-lg border text-xs font-semibold" onclick="setTicker('NVDA')">NVDA</button>
+        <button class="focus-btn px-2.5 py-1 rounded-lg border text-xs font-semibold" onclick="setTicker('TSLA')">TSLA</button>
+        <button class="focus-btn px-2.5 py-1 rounded-lg border text-xs font-semibold" onclick="setTicker('AMZN')">AMZN</button>
+        <span id="statusText" class="ml-auto"></span>
+      </div>
+      <div id="errorBox" class="hidden mt-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 px-4 py-3 text-sm"></div>
+    </section>
+
+    <div id="results" class="space-y-6 hidden">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Recommendation</div>
+          <div id="cardAction" class="mt-1 text-2xl font-bold">—</div>
+          <div id="cardActionSub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">—</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Invest now</div>
+          <div id="cardInvest" class="mt-1 text-2xl font-bold text-indigo-600 dark:text-indigo-400">—</div>
+          <div id="cardInvestSub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">—</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Predicted move</div>
+          <div id="cardMove" class="mt-1 text-2xl font-bold">—</div>
+          <div id="cardMoveSub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">—</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Risk / confidence</div>
+          <div id="cardRisk" class="mt-1 text-2xl font-bold">—</div>
+          <div id="cardRiskSub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">—</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <section class="xl:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Price forecast & action plan</h2>
+              <p id="planSubtitle" class="text-xs text-slate-500 dark:text-slate-400">—</p>
+            </div>
+            <div id="planBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">—</div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-4 space-y-2">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Where / entry & exit</div>
+              <div class="space-y-1.5 text-sm" id="whereBox"></div>
+            </div>
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-4 space-y-2">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">How much / allocation</div>
+              <div class="space-y-1.5 text-sm" id="howMuchBox"></div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-3">
+            <div class="flex items-center justify-between mb-2">
+              <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">Forecast band (last / predicted / 80% range)</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400" id="bandLabel"></div>
+            </div>
+            <div class="relative w-full" style="height:260px;">
+              <canvas id="planCanvas" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-amber-200/80 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/20 p-3 text-xs text-amber-800 dark:text-amber-300">
+            <strong>When:</strong> <span id="whenText">—</span>
+          </div>
+        </section>
+
+        <section class="xl:col-span-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Why the model says this</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Top metric drivers and the 10-metric snapshot for the selected stock.</p>
+          </div>
+          <div id="rationaleList" class="space-y-2 text-sm"></div>
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Top drivers</div>
+            <div id="driversBox" class="space-y-2"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">10-metric snapshot</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Latest computed values feeding the per-stock model (same engine as the batch analyser).</p>
+          </div>
+          <div id="metricsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </section>
+        <section class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Outcome range for your amount</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Based on model band for the amount actually deployed (not reserved cash).</p>
+          </div>
+          <div id="outcomeBox" class="space-y-3"></div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800 pt-3">
+            Estimates use historical price/volume behavior and a calibrated per-stock linear model. They do not account for breaking news, earnings surprises, macro shocks, or liquidity gaps. Not financial advice.
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="text-center text-[11px] text-slate-500 dark:text-slate-400 pb-4">
+      Stock Analyser • local app • run <code class="font-mono">python -m uvicorn app:app --reload</code> and open <code class="font-mono">http://127.0.0.1:8000</code>
+    </footer>
+  </div>
+
+  <script>
+    const METRIC_LABELS = {
+      m1_trend_efficiency: 'Trend Efficiency', m2_vol_norm_momentum: 'Vol-Norm Momentum', m3_momentum_deceleration: 'Momentum Deceleration',
+      m4_mean_reversion_stretch: 'Mean-Reversion Stretch', m5_volume_price_divergence: 'Volume–Price Divergence', m6_liquidity_stress: 'Liquidity Stress',
+      m7_downside_upside_asym: 'Down/Up Vol Asymmetry', m8_drawdown_recovery_pressure: 'Drawdown Recovery', m9_vol_shock_gap: 'Volatility Shock Gap', m10_range_close_pressure: 'Range/Close Pressure'
+    };
+    const fmt = (v, d=2) => (v==null||!isFinite(v)) ? '—' : Number(v).toFixed(d);
+    const money = (v) => (v==null||!isFinite(v)) ? '—' : '$' + Number(v).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
+    const signedPct = (v, d=2) => (v==null||!isFinite(v)) ? '—' : (v>=0?'+':'') + Number(v).toFixed(d) + '%';
+    const esc = (s) => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function setTicker(t){ document.getElementById('tickerInput').value = t; }
+    function setLoading(on){
+      document.getElementById('analyzeBtn').disabled = on;
+      document.getElementById('analyzeSpinner').classList.toggle('hidden', !on);
+      document.getElementById('analyzeBtnLabel').textContent = on ? 'Analyzing…' : 'Analyze stock';
+      document.getElementById('statusText').textContent = on ? 'Fetching data and running 10-metric model…' : '';
+    }
+    function showError(msg){
+      const box = document.getElementById('errorBox');
+      box.textContent = msg; box.classList.remove('hidden');
+    }
+    function clearError(){ document.getElementById('errorBox').classList.add('hidden'); }
+
+    async function runAnalysis(){
+      clearError();
+      const ticker = document.getElementById('tickerInput').value.trim().toUpperCase();
+      const amount = parseFloat(document.getElementById('amountInput').value || '0');
+      const horizon = document.getElementById('horizonInput').value;
+      const confidence = parseFloat(document.getElementById('confidenceInput').value);
+      if(!ticker){ showError('Enter a stock ticker (e.g. AAPL).'); return; }
+      if(!(amount >= 0)){ showError('Enter a valid investment amount.'); return; }
+      setLoading(true);
+      try {
+        const res = await fetch('/api/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ticker, amount, horizon, confidence}) });
+        const data = await res.json();
+        if(!res.ok || !data.ok) throw new Error(data.detail || data.error || 'Analysis failed');
+        render(data.result, data.plan, amount);
+      } catch (e) {
+        showError(e.message || String(e));
+      } finally {
+        setLoading(false);
+      }
+    }
+    function render(result, plan, amount){
+      document.getElementById('results').classList.remove('hidden');
+      const ret = result.predicted_return_pct;
+      const action = plan.action;
+      const actionColor = action === 'BUY' ? 'text-emerald-600 dark:text-emerald-400' : (action.startsWith('WAIT') ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400');
+      const badgeBg = action === 'BUY' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : (action.startsWith('WAIT') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300');
+
+      document.getElementById('cardAction').innerHTML = `<span class="${actionColor}">${esc(action)}</span>`;
+      document.getElementById('cardActionSub').textContent = `Score ${fmt(plan.score,0)}/100 • ${result.horizon.toUpperCase()} horizon`;
+      document.getElementById('cardInvest').textContent = money(plan.invest_now_amount);
+      document.getElementById('cardInvestSub').textContent = `${fmt(plan.invest_now_pct,1)}% of ${money(amount)} • keep ${money(plan.reserve_amount)} reserve`;
+      document.getElementById('cardMove').innerHTML = `<span class="${ret>=0?'text-emerald-600 dark:text-emerald-400':'text-rose-600 dark:text-rose-400'}">${signedPct(ret)}</span>`;
+      document.getElementById('cardMoveSub').textContent = `${money(result.last_price)} → ${money(result.predicted_price)} (band ${money(result.lower_price)}–${money(result.upper_price)})`;
+      document.getElementById('cardRisk').textContent = `${fmt(plan.risk_score,0)}/100`;
+      document.getElementById('cardRiskSub').textContent = `Band uncertainty ${fmt(plan.uncertainty_pct,2)}% • R/R ${fmt(plan.reward_risk,2)}`;
+
+      document.getElementById('planBadge').className = `px-3 py-1 rounded-full text-xs font-bold ${badgeBg}`;
+      document.getElementById('planBadge').textContent = action;
+      document.getElementById('planSubtitle').textContent = `${result.ticker} • as of ${String(result.as_of).slice(0,16)} • ${result.n_train_rows} calibration rows • ${result.history_rows} bars`;
+
+      const when = buildWhenText(result, plan);
+      document.getElementById('whenText').textContent = when;
+      document.getElementById('bandLabel').textContent = `${(result.confidence*100).toFixed(0)}% confidence band`;
+
+      document.getElementById('whereBox').innerHTML = [
+        row('Entry (limit)', plan.limit_price ? money(plan.limit_price) : 'No new entry'),
+        row('Current/last price', money(result.last_price)),
+        row('Target exit', money(plan.target_exit_price), ret>=0?'text-emerald-600 dark:text-emerald-400':'text-rose-600 dark:text-rose-400'),
+        row('Protective stop', money(plan.stop_loss_price), 'text-rose-600 dark:text-rose-400'),
+        row('Time horizon', `${result.horizon.toUpperCase()} (${fmt(plan.horizon_days_equiv,2)} trading-day eq.)`)
+      ].join('');
+
+      document.getElementById('howMuchBox').innerHTML = [
+        row('Amount you entered', money(amount)),
+        row('Deploy now', money(plan.invest_now_amount) + ` (${fmt(plan.invest_now_pct,1)}%)`, 'text-indigo-600 dark:text-indigo-400'),
+        row('Keep as reserve', money(plan.reserve_amount) + ` (${fmt(plan.reserve_pct,1)}%)`),
+        row('Suggested shares', String(plan.suggested_shares) + (plan.leftover_cash>0 ? ` (leftover ${money(plan.leftover_cash)})` : '')),
+        row('Deployed amount', money(plan.deployed_amount))
+      ].join('');
+
+      document.getElementById('rationaleList').innerHTML = (plan.rationale||[]).map(r => `<div class="flex gap-2"><span class="mt-1 w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span><span class="text-slate-700 dark:text-slate-300">${esc(r)}</span></div>`).join('');
+
+      const drivers = (result.drivers||[]).slice(0,5);
+      const maxAbs = Math.max(0.0001, ...drivers.map(d=>Math.abs(d.contribution||0)));
+      document.getElementById('driversBox').innerHTML = drivers.map(d => {
+        const v = Number(d.contribution||0); const pct = Math.round(Math.abs(v)/maxAbs*100); const pos=v>=0;
+        return `<div>
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-600 dark:text-slate-300">${esc(METRIC_LABELS[d.metric]||d.metric)}</span>
+            <span class="font-mono font-semibold ${pos?'text-emerald-600 dark:text-emerald-400':'text-rose-600 dark:text-rose-400'}">${pos?'+':''}${v.toFixed(3)}</span>
+          </div>
+          <div class="metric-bar mt-1"><div class="h-full ${pos?'bg-emerald-500':'bg-rose-500'}" style="width:${pct}%"></div></div>
+          <div class="text-[10px] text-slate-400 mt-0.5">value: ${fmt(d.value,4)}</div>
+        </div>`;
+      }).join('') || '<div class="text-xs text-slate-500">No drivers.</div>';
+
+      const metrics = result.metrics || {};
+      const entries = Object.keys(METRIC_LABELS).map(k => ({k, label: METRIC_LABELS[k], v: Number(metrics[k])}));
+      const mMax = Math.max(1e-9, ...entries.map(e=>Math.abs(e.v||0)));
+      document.getElementById('metricsGrid').innerHTML = entries.map(e => {
+        const pct = Math.min(100, Math.round(Math.abs(e.v||0)/mMax*100));
+        const pos = (e.v||0) >= 0;
+        return `<div class="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 p-3">
+          <div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold text-slate-700 dark:text-slate-200">${esc(e.label)}</span><span class="font-mono text-xs ${pos?'text-indigo-600 dark:text-indigo-400':'text-rose-600 dark:text-rose-400'}">${fmt(e.v,4)}</span></div>
+          <div class="metric-bar mt-2"><div class="h-full ${pos?'bg-indigo-500':'bg-rose-500'}" style="width:${pct}%"></div></div>
+        </div>`;
+      }).join('');
+
+      document.getElementById('outcomeBox').innerHTML = [
+        outcomeRow('Expected (model)', plan.expected_profit, plan.deployed_amount),
+        outcomeRow('Best case (band upper)', plan.best_case_profit, plan.deployed_amount),
+        outcomeRow('Worst case (band lower)', plan.worst_case_profit, plan.deployed_amount),
+        `<div class="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-3 text-sm flex items-center justify-between"><span class="text-slate-600 dark:text-slate-300">Deployed / reserved</span><span class="font-semibold">${money(plan.deployed_amount)} / ${money(plan.reserve_amount)}</span></div>`
+      ].join('');
+
+      drawPlanChart(result);
+      document.getElementById('statusText').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    }
+
+    function row(label, value, cls=''){
+      return `<div class="flex items-center justify-between gap-3 py-1 border-b border-slate-100/80 dark:border-slate-800/70 last:border-0"><span class="text-slate-500 dark:text-slate-400">${esc(label)}</span><span class="font-semibold font-mono ${cls}">${esc(String(value))}</span></div>`;
+    }
+    function outcomeRow(label, profit, deployed){
+      const pos = profit >= 0;
+      const pct = deployed > 0 ? (profit/deployed*100) : 0;
+      return `<div class="rounded-xl border border-slate-200/70 dark:border-slate-800 p-3">
+        <div class="flex items-center justify-between text-sm"><span class="text-slate-600 dark:text-slate-300">${esc(label)}</span><span class="font-mono font-bold ${pos?'text-emerald-600 dark:text-emerald-400':'text-rose-600 dark:text-rose-400'}">${pos?'+':''}${money(profit).replace('$-','-$')}</span></div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">${pos?'+':''}${fmt(pct,2)}% on deployed amount</div>
+      </div>`;
+    }
+
+    function buildWhenText(result, plan){
+      const h = result.horizon.toLowerCase();
+      const isIntraday = h.endsWith('h');
+      const now = new Date();
+      if (plan.action === 'AVOID / NO NEW BUY') return `No entry recommended now for the ${result.horizon.toUpperCase()} horizon. Re-check after the next session close or when the model shows positive edge with lower uncertainty.`;
+      if (isIntraday) return `Consider entry during the next liquid session window (first 30–90 minutes after open) using a limit near ${money(plan.limit_price)}. Re-evaluate at the end of the ${result.horizon.toUpperCase()} horizon or if price hits stop/target.`;
+      return `Stagger entry: place a limit near ${money(plan.limit_price)} (or split across 2–3 tranches over the next ${Math.max(1, Math.round(plan.horizon_days_equiv/2))} trading day(s)). Review at ${result.horizon.toUpperCase()} or when stop/target is hit.`;
+    }
+
+    function drawPlanChart(result){
+      const canvas = document.getElementById('planCanvas');
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr); canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0,0,w,h);
+      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const pad = {l:56,r:20,t:20,b:34};
+      const vals = [result.lower_price, result.last_price, result.predicted_price, result.upper_price];
+      let min = Math.min(...vals), max = Math.max(...vals); const span = Math.max(1e-6, max-min); min -= span*0.15; max += span*0.15;
+      const x = (i) => pad.l + i*(w-pad.l-pad.r);
+      const y = (v) => pad.t + (1-(v-min)/(max-min))*(h-pad.t-pad.b);
+      // grid
+      ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(100,116,139,0.16)'; ctx.lineWidth = 1;
+      for(let i=0;i<=4;i++){ const yy = pad.t + i*(h-pad.t-pad.b)/4; ctx.beginPath(); ctx.moveTo(pad.l,yy); ctx.lineTo(w-pad.r,yy); ctx.stroke(); const vv = max - i*(max-min)/4; ctx.fillStyle = isDark?'#94a3b8':'#64748b'; ctx.font='11px Inter, sans-serif'; ctx.textAlign='right'; ctx.fillText('$'+vv.toFixed(2), pad.l-8, yy+4); }
+      // band
+      const x0=x(0), x1=x(1);
+      ctx.fillStyle = isDark ? 'rgba(99,102,241,0.16)' : 'rgba(79,70,229,0.10)';
+      ctx.fillRect(x0, y(result.upper_price), x1-x0, y(result.lower_price)-y(result.upper_price));
+      ctx.strokeStyle = isDark ? 'rgba(168,85,247,0.8)' : 'rgba(126,34,206,0.7)'; ctx.setLineDash([6,4]);
+      ctx.beginPath(); ctx.moveTo(x0,y(result.upper_price)); ctx.lineTo(x1,y(result.upper_price)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0,y(result.lower_price)); ctx.lineTo(x1,y(result.lower_price)); ctx.stroke();
+      ctx.setLineDash([]);
+      // last -> predicted line
+      ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x0,y(result.last_price)); ctx.lineTo(x1,y(result.predicted_price)); ctx.stroke();
+      // points
+      const pts = [
+        {x:x0,y:y(result.last_price),c:'#0ea5e9',label:'Last '+money(result.last_price)},
+        {x:x1,y:y(result.predicted_price),c: result.predicted_return_pct>=0?'#10b981':'#f43f5e',label:'Pred '+money(result.predicted_price)},
+        {x:x1,y:y(result.upper_price),c:'#a855f7',label:'Upper '+money(result.upper_price)},
+        {x:x1,y:y(result.lower_price),c:'#f97316',label:'Lower '+money(result.lower_price)},
+      ];
+      pts.forEach(p=>{ ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,4.5,0,Math.PI*2); ctx.fill(); ctx.strokeStyle=isDark?'#0f172a':'#fff'; ctx.lineWidth=2; ctx.stroke(); });
+      ctx.fillStyle = isDark?'#cbd5e1':'#334155'; ctx.font='11px Inter, sans-serif'; ctx.textAlign='center';
+      ctx.fillText('Now', x0, h-8); ctx.fillText(result.horizon.toUpperCase()+' target', x1, h-8);
+      ctx.textAlign='left'; ctx.fillStyle='#0ea5e9'; ctx.fillText('Last '+money(result.last_price), x0+8, y(result.last_price)-8);
+      ctx.textAlign='right'; ctx.fillStyle=result.predicted_return_pct>=0?'#10b981':'#f43f5e'; ctx.fillText('Pred '+money(result.predicted_price), x1-8, y(result.predicted_price)-8);
+    }
+
+    window.addEventListener('resize', () => { if(window.__lastResult) drawPlanChart(window.__lastResult); });
+    const _origRender = render;
+    render = function(result, plan, amount){ window.__lastResult = result; window.__lastPlan = plan; return _origRender(result, plan, amount); }
+
+    // Run default example on load
+    window.addEventListener('DOMContentLoaded', () => { runAnalysis(); });
+  </script>
+</body>
+</html>

@@ -2,11 +2,29 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Run Stock Analyser app",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000"
+      ],
+      "console": "integratedTerminal",
+      "cwd": ""
+    },
+    {
       "name": "Predict 5d horizon",
       "type": "debugpy",
       "request": "launch",
       "module": "src.main",
-      "args": ["--horizon", "5d"],
+      "args": [
+        "--horizon",
+        "5d"
+      ],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}"
     },
@@ -15,7 +33,10 @@
       "type": "debugpy",
       "request": "launch",
       "module": "src.main",
-      "args": ["--horizon", "2h"],
+      "args": [
+        "--horizon",
+        "2h"
+      ],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}"
     },
@@ -32,7 +53,9 @@
       "type": "debugpy",
       "request": "launch",
       "module": "src.universe",
-      "args": ["--show"],
+      "args": [
+        "--show"
+      ],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}"
     }
